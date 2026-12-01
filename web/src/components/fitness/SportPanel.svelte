@@ -4,6 +4,7 @@
   import { type FitnessState, nextSession, pendingReview, planSession, type SessionNumber, type SessionReport, slotProposals, weekOf } from '../../../../shared/fitness.ts';
   import type { PhoneScreenWorkout, WorkoutScreen } from '../../../../shared/screen-workout.ts';
   import type { Api } from '../../lib/api.ts';
+  import { createVideoViewer } from '../../lib/exercise-videos.ts';
   import { familyExercises, waistSeries } from '../../lib/fitness.ts';
   import { createResource } from '../../lib/resource.svelte.ts';
   import Icon from '../Icon.svelte';
@@ -30,6 +31,10 @@
   const REFRESH_MS = 5 * 60_000;
   const fitness = createResource(() => api.fitness(), REFRESH_MS);
   onDestroy(() => fitness.destroy());
+
+  /** Vidéos d'exercices de la maison, sur la fiche d'un exercice (sinon le bonhomme). */
+  const videos = createVideoViewer({ ids: async () => (await api.exerciseVideos()).ids, file: (id) => api.exerciseVideo(id) });
+  onDestroy(() => videos.release());
 
   type View =
     | { name: 'home' }
@@ -139,7 +144,7 @@
   {#if view.name === 'exercise'}
     {@const exercise = exerciseById(view.id)}
     {#if exercise}
-      <ExerciseDetail {exercise} onOpen={open(view.name === 'exercise' ? view.back : { name: 'home' })} />
+      <ExerciseDetail {exercise} {videos} onOpen={open(view.name === 'exercise' ? view.back : { name: 'home' })} />
     {/if}
   {:else if view.name === 'stats'}
     {#if program}

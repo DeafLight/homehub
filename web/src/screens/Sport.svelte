@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { exerciseById, FAMILIES, FAMILY_LABELS, type FitnessFamily } from '../../../shared/fitness-catalogue.ts';
   import { PALIERS } from '../../../shared/fitness.ts';
   import { type TabletSession, totalSeconds, workoutSteps } from '../../../shared/fitness-workout.ts';
@@ -9,6 +10,7 @@
   import { ApiError } from '../lib/api.ts';
   import { unlockAudio } from '../lib/beep.ts';
   import { getAppContext } from '../lib/context.ts';
+  import { createVideoViewer } from '../lib/exercise-videos.ts';
   import { familyExercises, formatMinutes } from '../lib/fitness.ts';
   import { type PageRoute, routePath } from '../lib/route.ts';
 
@@ -18,6 +20,10 @@
   let { back }: Props = $props();
 
   const { api, actor, config, navigate } = getAppContext();
+
+  /** Vidéos d'exercices de la maison, sur la fiche d'un exercice (personne reconnue seulement, sinon le bonhomme). */
+  const videos = createVideoViewer({ ids: async () => (await api.exerciseVideos()).ids, file: (id) => api.exerciseVideo(id) });
+  onDestroy(() => videos.release());
 
   let today = $state<TabletSession | null>(null);
   let error = $state<string | null>(null);
@@ -137,7 +143,7 @@
 
 {#if openedExercise}
   <Modal label={openedExercise.name} wide onClose={() => (opened = null)}>
-    <ExerciseDetail exercise={openedExercise} onOpen={(id) => (opened = id)} />
+    <ExerciseDetail exercise={openedExercise} onOpen={(id) => (opened = id)} {videos} />
     <button type="button" class="close" onclick={() => (opened = null)}>Fermer</button>
   </Modal>
 {/if}

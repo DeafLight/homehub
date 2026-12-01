@@ -1,15 +1,31 @@
 <script lang="ts">
   import { type Exercise, FAMILY_LABELS } from '../../../../shared/fitness-catalogue.ts';
   import { PALIERS } from '../../../../shared/fitness.ts';
+  import type { VideoViewer } from '../../lib/exercise-videos.ts';
   import { placementOf } from '../../lib/fitness.ts';
-  import ExerciseAnimation from './ExerciseAnimation.svelte';
+  import ExerciseMedia from './ExerciseMedia.svelte';
   import MuscleMap from './MuscleMap.svelte';
 
-  // Fiche d'un exercice : animation, comment le faire, muscles travaillés, erreurs fréquentes, versions voisines.
-  type Props = { exercise: Exercise; onOpen: (id: string) => void };
-  let { exercise, onOpen }: Props = $props();
+  // Fiche d'un exercice : animation (ou la vidéo de la maison, s'il y en a une : `videos`), comment le faire, muscles
+  // travaillés, erreurs fréquentes, versions voisines.
+  type Props = { exercise: Exercise; onOpen: (id: string) => void; videos?: VideoViewer };
+  let { exercise, onOpen, videos }: Props = $props();
 
   const place = $derived(placementOf(exercise));
+
+  /** Vidéo de l'exercice ouvert ; le bonhomme en attendant, et s'il n'y en a pas. */
+  let video = $state<string | null>(null);
+  $effect(() => {
+    const id = exercise.id;
+    video = null;
+    let live = true;
+    void videos?.show(id).then((url) => {
+      if (live) video = url;
+    });
+    return () => {
+      live = false;
+    };
+  });
 </script>
 
 <article class="detail">
@@ -28,7 +44,9 @@
   </p>
 
   {#key exercise.id}
-    <div class="animation"><ExerciseAnimation id={exercise.id} label={`Animation : ${exercise.name}`} /></div>
+    <div class="animation">
+      <ExerciseMedia id={exercise.id} {video} controls height={300} label={`Démonstration : ${exercise.name}`} onfail={videos?.fail} />
+    </div>
   {/key}
 
   <h3>Position de départ</h3>

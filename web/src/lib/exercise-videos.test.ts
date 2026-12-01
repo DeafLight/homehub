@@ -1,8 +1,9 @@
-// Tests du chargement des vidéos d'exercices de la séance guidée : ordre des étapes sans doublon, seules les vidéos
+// Tests du chargement des vidéos d'exercices. Séance guidée : ordre des étapes sans doublon, seules les vidéos
 // disponibles et utiles chargées, l'échec d'une vidéo ou de la liste rend le bonhomme, libération en fin de séance.
+// Page d'un exercice : une vidéo à la fois, liste lue une fois, réponse en retard jetée, échec et libération.
 import { describe, expect, it } from 'vitest';
 import { workoutSteps } from '../../../shared/fitness-workout.ts';
-import { createVideoLibrary, type VideoSource, videoOrder } from './exercise-videos.ts';
+import { createVideoLibrary, createVideoViewer, type VideoSource, videoOrder } from './exercise-videos.ts';
 
 const PLAN = {
   session: 1 as const,
@@ -71,5 +72,61 @@ describe('Vidéos de la séance guidée', () => {
     library.dispose();
     expect(blobs.revoked).toEqual(['blob:1', 'blob:2']);
     expect(library.url('squats')).toBeNull();
+  });
+});
+
+describe('Vidéo de la page d’un exercice', () => {
+  function counted(available = ['squats', 'planche']) {
+    const calls = { ids: 0, files: [] as string[] };
+    const source: VideoSource = {
+      ids: async () => (calls.ids++, available),
+      file: async (id) => (calls.files.push(id), new Blob([id])),
+    };
+    return { calls, source };
+  }
+
+  it('une vidéo à la fois : la précédente libérée, la liste lue une seule fois', async () => {
+    const { calls, source } = counted();
+    const blobs = fakeBlobs();
+    const viewer = createVideoViewer(source, blobs);
+    expect(await viewer.show('squats')).toBe('blob:1');
+    expect(await viewer.show('squats')).toBe('blob:1'); // déjà là : pas rechargée
+    expect(await viewer.show('marche-sur-place')).toBeNull(); // pas de vidéo : le bonhomme
+    expect(await viewer.show('planche')).toBe('blob:2');
+    expect(blobs.revoked).toEqual(['blob:1']);
+    expect(calls).toEqual({ ids: 1, files: ['squats', 'planche'] });
+    viewer.release();
+    expect(blobs.revoked).toEqual(['blob:1', 'blob:2']);
+  });
+
+  it('un autre exercice ouvert pendant le chargement : la réponse en retard est jetée', async () => {
+    let finish: (b: Blob) => void = () => {};
+    const blobs = fakeBlobs();
+    const viewer = createVideoViewer(
+      { ids: async () => ['squats', 'planche'], file: (id) => (id === 'squats' ? new Promise<Blob>((r) => (finish = r)) : Promise.resolve(new Blob([id]))) },
+      blobs,
+    );
+    const late = viewer.show('squats');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(await viewer.show('planche')).toBe('blob:1');
+    finish(new Blob(['squats']));
+    expect(await late).toBeNull();
+    expect(blobs.revoked).toEqual([]); // la vidéo affichée reste
+  });
+
+  it('vidéo illisible : oubliée ; liste refusée : relue à l’ouverture suivante', async () => {
+    const blobs = fakeBlobs();
+    const viewer = createVideoViewer({ ids: async () => ['squats'], file: async (id) => new Blob([id]) }, blobs);
+    expect(await viewer.show('squats')).toBe('blob:1');
+    viewer.fail('squats');
+    expect(blobs.revoked).toEqual(['blob:1']);
+    expect(await viewer.show('squats')).toBeNull();
+
+    let refuse = true;
+    const retry = createVideoViewer({ ids: async () => (refuse ? Promise.reject(new Error('403')) : ['squats']), file: async (id) => new Blob([id]) }, fakeBlobs());
+    expect(await retry.show('squats')).toBeNull();
+    refuse = false;
+    expect(await retry.show('squats')).toBe('blob:1');
   });
 });

@@ -734,13 +734,16 @@ Captures, diagrammes d'architecture et design : [docs/](docs/README.md).
   séance, la tablette reste sur le profil : ni fin de la session de la personne reconnue (`faces.sessionMinutes`,
   prolongée en continu), ni retour à l'accueil (`ui.idleTimeoutSeconds`), ni veille (`ui.screensaverMinutes`), même
   loin de la caméra ; en sortant, tout reprend, délais repartis de zéro.
-- **Vidéos des exercices** (séance guidée sur la tablette et sur la télé) : si la maison a déposé une vidéo pour
+- **Vidéos des exercices** (séance guidée sur la tablette et sur la télé, fiche d'un exercice) : si la maison a déposé une vidéo pour
   l'exercice en cours (voir [Vidéos des exercices](#vidéos-des-exercices)), elle passe **en boucle, muette, sans
   contrôles**, à la place du bonhomme en fil de fer, pendant tout l'exercice (au repos, l'exercice suivant reste sur
   sa première image ; la pause de la séance la met en pause). C'est l'exercice réellement affiché qui compte,
   remplaçants compris (doux, sans sauts, élastique). Sans vidéo, ou si elle ne se charge pas ou ne se lit pas : le
   bonhomme. Les vidéos se chargent au début de la séance, dans l'ordre des étapes ; seul l'appareil de la séance les
-  lit (téléphone de la personne, tablette avec elle reconnue, télé pendant sa séance).
+  lit (téléphone de la personne, tablette avec elle reconnue, télé pendant sa séance). Sur la **fiche d'un exercice**
+  (téléphone, et catalogue de la tablette avec la personne reconnue), la vidéo remplace aussi le bonhomme, en boucle
+  et muette, avec **Pause / Lecture** et **Ralenti** ; seule la vidéo de l'exercice ouvert est chargée, et libérée
+  en quittant la fiche.
 - **Minuteurs** (tablette) : bouton minuteur sur l'accueil et dans le rail. La durée se choisit sur une roue (glisser
   le doigt autour du cadran : un tour, une heure, autant de tours qu'on veut jusqu'à 24 h ; − 1, + 1, + 5, + 1 h ;
   raccourcis jusqu'à 2 h qui font tourner la roue) qui montre l'heure de

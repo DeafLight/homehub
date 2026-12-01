@@ -8,13 +8,14 @@
 // Rien de réel : famille de test, faux ÉcoleDirecte, faux temps réel Irigo, faux MOTIS, fausse météo pluvieuse.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { emptyFitness, FIRST_WAVE, PALIERS, type Palier, planSession, SECOND_WAVE, type SessionNumber, weekOf } from '../shared/fitness.ts';
 import { itemKey } from '../shared/drive.ts';
+import { EXERCISES } from '../shared/fitness-catalogue.ts';
 import { SCREEN_PROTOCOL, SCREEN_PROTOCOL_HEADER } from '../shared/screen.ts';
 import { DRIVE_REFUSED_URL, driveProduct, driveUrl } from './docs-captures/fake-drive.ts';
 import { BLOG_URL, COPIED_TEXT, recipeUrl, REFUSED_URL } from './docs-captures/fake-recipes.ts';
@@ -468,6 +469,8 @@ mkdirSync(OUT, { recursive: true });
 // L'accueil avec un minuteur en cours ; les autres pages sans (il cacherait le bas de l'écran).
 await shoot('tablette-accueil', `${BASE}/`, TABLET);
 await call(A, 'DELETE', `/timers/${timer.id}`);
+/** Ouvre la fiche d'un exercice depuis la liste de la séance (bouton qui commence par son nom). */
+const openExercise = (name: string) => `[...document.querySelectorAll('button.thumbed')].find((b) => b.textContent.trim().startsWith('${name}'))?.click()`;
 const click = (label: string) => `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}')?.click()`;
 for (const [name, path] of [
   ['tablette-dashboard', '/p/lea'],
@@ -537,22 +540,10 @@ await shoot('tablette-seance-cote', `${BASE}/seance/p/alex`, TABLET, {
   after: `for (let i = 0; i < 7; i++) ${click('Passer')}`,
   settle: 18_600,
 });
-// Séance guidée avec une vidéo d'exercice : vidéo factice (balle qui rebondit sur une grille, générée par ffmpeg, rien de réel) pour
-// la marche sur place, première étape de l'échauffement ; elle passe en boucle à la place du bonhomme.
+// Séance guidée avec une vidéo d'exercice : vidéo factice (voir withFakeVideos) pour la marche sur place, première
+// étape de l'échauffement ; elle passe en boucle à la place du bonhomme.
 if (!only || only.test('tablette-seance-video')) {
-  const videos = join(state, 'sport-videos');
-  mkdirSync(videos, { recursive: true });
-  const made = spawnSync('ffmpeg', [
-    '-loglevel', 'error', '-y',
-    '-f', 'lavfi', '-i', 'color=c=0x1b2230:s=960x720:d=4:r=24,drawgrid=w=120:h=120:t=1:c=0x2a3446',
-    '-f', 'lavfi', '-i', "color=c=0x5b8def:s=200x200:d=4:r=24,format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='if(lt(hypot(X-100,Y-100),100),255,0)'",
-    '-filter_complex', "[0][1]overlay=x='380+260*sin(2*PI*t/4)':y='260+140*abs(sin(2*PI*t/2))':shortest=1",
-    '-t', '4', '-c:v', 'libvpx-vp9', '-b:v', '300k', '-pix_fmt', 'yuv420p', join(videos, 'marche-sur-place.webm'),
-  ]);
-  if (made.status === 0) {
-    await shoot('tablette-seance-video', `${BASE}/seance/p/alex`, TABLET, { init: asAlexAtTablet, settle: 4000 });
-  } else console.warn(`tablette-seance-video : vidéo factice non générée (ffmpeg absent ?) ${made.stderr ?? ''}`);
-  rmSync(videos, { recursive: true, force: true }); // les autres captures gardent le bonhomme
+  await withFakeVideos(['marche-sur-place'], () => shoot('tablette-seance-video', `${BASE}/seance/p/alex`, TABLET, { init: asAlexAtTablet, settle: 4000 }));
 }
 // Dates de péremption : le filtre « À consommer » (tablette, téléphone d'Alex) et le réglage des seuils et des durées.
 const stockFilter = (label: string) => `[...document.querySelectorAll('.filters button')].find((b) => b.textContent.startsWith('${label}'))?.click()`;
@@ -699,7 +690,14 @@ await shoot('telephone-stock-sans-code-barres', `${BASE}/m/stock`, PHONE, {
   after: `[...document.querySelectorAll('.products li button.name')].find((b) => b.textContent.includes('Pommes'))?.click()`,
 });
 await shoot('telephone-sport', `${BASE}/m/sport`, PHONE, { init: asPhone('alex') });
-await shoot('telephone-sport-exercice', `${BASE}/m/sport`, PHONE, { init: asPhone('alex'), after: `document.querySelectorAll('.plan button')[2].click()` });
+await shoot('telephone-sport-exercice', `${BASE}/m/sport`, PHONE, { init: asPhone('alex'), after: openExercise('Dips chaise genoux pliés') });
+// Fiche d'un exercice avec une vidéo de la maison (factice ; déposée pour tout le catalogue, quel que soit l'exercice
+// ouvert) : elle remplace le bonhomme, avec Pause et Ralenti.
+if (!only || only.test('telephone-sport-exercice-video')) {
+  await withFakeVideos(EXERCISES.map((e) => e.id), () =>
+    shoot('telephone-sport-exercice-video', `${BASE}/m/sport`, PHONE, { init: asPhone('alex'), after: openExercise('Dips chaise genoux pliés'), settle: 3000 }),
+  );
+}
 await shoot('telephone-sport-stats', `${BASE}/m/sport`, PHONE, { init: asPhone('alex'), after: click('Statistiques et tout l’historique') });
 await shoot('telephone-sport-stats-progression', `${BASE}/m/sport`, PHONE, {
   init: asPhone('alex'),
@@ -1439,3 +1437,28 @@ await shoot('planche-design', pathToFileURL(planche).href, { width: 1280, height
 await send('Browser.close').catch(() => null);
 socket.close();
 await cleanup();
+
+/**
+ * Vidéos d'exercices factices (balle qui rebondit sur une grille, générée par ffmpeg, rien de réel) déposées dans le
+ * dossier d'état sous les noms `ids`, le temps de `run` ; ensuite retirées : les autres captures gardent le bonhomme.
+ * Sans ffmpeg, la capture est sautée avec un avertissement.
+ */
+async function withFakeVideos(ids: readonly string[], run: () => Promise<unknown>): Promise<void> {
+  const videos = join(state, 'sport-videos');
+  mkdirSync(videos, { recursive: true });
+  const first = join(videos, `${ids[0]}.webm`);
+  const made = spawnSync('ffmpeg', [
+    '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'color=c=0x1b2230:s=960x720:d=4:r=24,drawgrid=w=120:h=120:t=1:c=0x2a3446',
+    '-f', 'lavfi', '-i', "color=c=0x5b8def:s=200x200:d=4:r=24,format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='if(lt(hypot(X-100,Y-100),100),255,0)'",
+    '-filter_complex', "[0][1]overlay=x='380+260*sin(2*PI*t/4)':y='260+140*abs(sin(2*PI*t/2))':shortest=1",
+    '-t', '4', '-c:v', 'libvpx-vp9', '-b:v', '300k', '-pix_fmt', 'yuv420p', first,
+  ]);
+  try {
+    if (made.status !== 0) return console.warn(`vidéo factice non générée (ffmpeg absent ?) ${made.stderr ?? ''}`);
+    for (const id of ids.slice(1)) copyFileSync(first, join(videos, `${id}.webm`));
+    await run();
+  } finally {
+    rmSync(videos, { recursive: true, force: true });
+  }
+}

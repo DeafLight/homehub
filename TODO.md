@@ -225,6 +225,8 @@ Reste :
 - [x] Sport, 0.107.0 : vidéos d'exercices de la maison pendant la séance guidée (tablette, télé), en boucle, muettes,
       à la place du bonhomme ; une par id du catalogue dans `sport-videos/` du dossier d'état, hors dépôt ; bonhomme
       sans vidéo ou si elle ne se lit pas.
+- [x] Sport, 0.108.0 : la fiche d'un exercice (téléphone, catalogue de la tablette) montre aussi la vidéo de la maison
+      à la place du bonhomme, avec Pause et Ralenti ; capture « Fiche d'un exercice » qui ouvre de nouveau la fiche.
 - [x] Tâches, 0.64.1 : le bouton de la personne du téléphone ne disparaît plus après « Tous » (épinglé, même à 0) ;
       ouverture sur « Tous » quand elle n'a rien à faire. Même règle sur la tablette pour le profil d'origine.
 - [x] Caméra en direct, 0.65.0 : onglet Caméra des parents, la caméra de face de la tablette en direct avec le son

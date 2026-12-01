@@ -1,6 +1,6 @@
 # Écrans
 
-Captures de HomeHub 0.107.0, avec des **données fictives** : famille de test (Alex, Sam, Léa, Tom), agenda d'exemple,
+Captures de HomeHub 0.108.0, avec des **données fictives** : famille de test (Alex, Sam, Léa, Tom), agenda d'exemple,
 faux ÉcoleDirecte, faux temps réel Irigo, produits et marques inventés à la place d'Open Food Facts, recettes inventées sur un faux site de cuisine, fiches produit inventées d'une fausse enseigne de drive, calendrier
 scolaire d'exemple (zone B), horloge arrêtée le jeudi 5 novembre 2026 à 07:35 (le 11 novembre et en décembre pour les fériés et les vacances). La météo est réelle,
 celle du jour de la capture.
@@ -667,6 +667,11 @@ puis difficulté, gêne, répétitions et note par exercice).
 | Prochaine séance | Fiche d'un exercice | Fin de séance |
 |---|---|---|
 | ![Sport](images/telephone-sport.png) | ![Exercice](images/telephone-sport-exercice.png) | ![Fin de séance](images/telephone-sport-seance.png) |
+
+Fiche d'un exercice qui a une vidéo de la maison (ici une vidéo factice) : elle remplace le bonhomme, en boucle et
+muette, avec Pause et Ralenti.
+
+![Fiche avec une vidéo](images/telephone-sport-exercice-video.png)
 
 Prochaine séance ci-dessus : palier 2 choisi lundi, en deux temps ; dans la séance 3, pas encore faite, jambes, dos et gainage sont « nouveau au
 palier 2 » (avec l'exercice d'avant), cardio, poussée et une jambe passent « après la prochaine bonne semaine ».
