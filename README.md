@@ -739,7 +739,9 @@ Captures, diagrammes d'architecture et design : [docs/](docs/README.md).
   contrôles**, à la place du bonhomme en fil de fer, pendant tout l'exercice (au repos, l'exercice suivant reste sur
   sa première image ; la pause de la séance la met en pause). C'est l'exercice réellement affiché qui compte,
   remplaçants compris (doux, sans sauts, élastique). Sans vidéo, ou si elle ne se charge pas ou ne se lit pas : le
-  bonhomme. Les vidéos se chargent au début de la séance, dans l'ordre des étapes ; seul l'appareil de la séance les
+  bonhomme, pour cette étape (la vidéo est retentée à la suivante) ; la raison s'écrit dans la console (sur la télé :
+  `adb logcat | grep HomeHub`). Lecture automatique refusée (Fully Kiosk sans *Autoplay Videos*) : le bonhomme aussi.
+  Sur les télés à un seul décodeur vidéo, chaque vidéo quittée le rend aussitôt pour la suivante. Les vidéos se chargent au début de la séance, dans l'ordre des étapes ; seul l'appareil de la séance les
   lit (téléphone de la personne, tablette avec elle reconnue, télé pendant sa séance). Sur la **fiche d'un exercice**
   (téléphone, et catalogue de la tablette avec la personne reconnue), la vidéo remplace aussi le bonhomme, en boucle
   et muette, avec **Pause / Lecture** et **Ralenti** ; seule la vidéo de l'exercice ouvert est chargée, et libérée

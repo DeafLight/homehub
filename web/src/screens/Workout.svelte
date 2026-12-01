@@ -51,7 +51,6 @@
   const progress = $derived(view.progress);
   const remaining = $derived(view.remaining);
   const done = $derived(view.done);
-  const index = $derived(timer.index);
   const paused = $derived(timer.paused);
   const phase = $derived(steps.length ? timer.phase : 'loading');
   const stopped = $derived(timer.stopped);
@@ -157,7 +156,8 @@
         </div>
       </div>
       <div class="animation">
-        {#key `${index}-${step.exercise.id}`}
+        <!-- Clé : l'exercice seul. Du repos à l'effort du même exercice, la même vidéo continue (première image déjà là, décodeur gardé). -->
+        {#key step.exercise.id}
           <ExerciseMedia
             id={step.exercise.id}
             video={videoOf(step.exercise.id)}
@@ -165,7 +165,6 @@
             {paused}
             height={420}
             label={`Démonstration : ${step.exercise.name}`}
-            onfail={videos.fail}
           />
         {/key}
       </div>

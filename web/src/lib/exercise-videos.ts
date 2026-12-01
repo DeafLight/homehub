@@ -22,8 +22,6 @@ export type VideoLibrary = {
   prepare(wanted: readonly string[]): Promise<void>;
   /** Adresse de la vidéo prête de l'exercice, ou null. */
   url(id: string): string | null;
-  /** La vidéo n'a pas pu être lue : oubliée, le bonhomme revient. */
-  fail(id: string): void;
   /** Libère les adresses (fin de séance). */
   dispose(): void;
 };
@@ -34,7 +32,6 @@ export function createVideoLibrary(
   blobs: Blobs = BROWSER_BLOBS,
 ): VideoLibrary {
   const urls = new Map<string, string>();
-  const failed = new Set<string>();
   let disposed = false;
 
   return {
@@ -42,7 +39,7 @@ export function createVideoLibrary(
       const available = new Set(await source.ids().catch(() => [] as string[]));
       for (const id of wanted) {
         if (disposed) return;
-        if (!available.has(id) || urls.has(id) || failed.has(id)) continue;
+        if (!available.has(id) || urls.has(id)) continue;
         const blob = await source.file(id).catch(() => null);
         if (!blob || disposed) continue;
         urls.set(id, blobs.create(blob));
@@ -51,15 +48,6 @@ export function createVideoLibrary(
     },
 
     url: (id) => urls.get(id) ?? null,
-
-    fail(id) {
-      failed.add(id);
-      const url = urls.get(id);
-      if (!url) return;
-      urls.delete(id);
-      blobs.revoke(url);
-      onChange();
-    },
 
     dispose() {
       disposed = true;
@@ -72,8 +60,6 @@ export function createVideoLibrary(
 export type VideoViewer = {
   /** Adresse de la vidéo de l'exercice `id`, ou null (pas de vidéo, échec, ou un autre exercice ouvert entre-temps). */
   show(id: string): Promise<string | null>;
-  /** La vidéo n'a pas pu être lue : oubliée jusqu'à la fin de la page. */
-  fail(id: string): void;
   /** Libère la vidéo gardée (page quittée). */
   release(): void;
 };
@@ -85,7 +71,6 @@ export type VideoViewer = {
 export function createVideoViewer(source: VideoSource, blobs: Blobs = BROWSER_BLOBS): VideoViewer {
   let ids: Promise<Set<string>> | null = null;
   let current: { id: string; url: string } | null = null;
-  const failed = new Set<string>();
   let asked = 0;
 
   const release = () => {
@@ -102,7 +87,7 @@ export function createVideoViewer(source: VideoSource, blobs: Blobs = BROWSER_BL
       );
       const available = await ids;
       if (ticket !== asked) return null;
-      if (!available.has(id) || failed.has(id)) return null;
+      if (!available.has(id)) return null;
       if (current?.id === id) return current.url;
       const blob = await source.file(id).catch(() => null);
       if (!blob || ticket !== asked) return null;
@@ -111,11 +96,68 @@ export function createVideoViewer(source: VideoSource, blobs: Blobs = BROWSER_BL
       return current.url;
     },
 
-    fail(id) {
-      failed.add(id);
-      if (current?.id === id) release();
-    },
-
     release,
   };
+}
+
+/** Ce dont la conduite d'une vidéo a besoin : la balise video, ou un faux dans les tests. */
+export type VideoLike = {
+  readyState: number;
+  muted: boolean;
+  playbackRate: number;
+  play(): Promise<void>;
+  pause(): void;
+  removeAttribute(name: string): void;
+  load(): void;
+};
+
+/**
+ * Image transparente d'un pixel, en `poster` : la WebView d'Android (télé, Fully Kiosk) n'affiche plus son icône de
+ * lecture grise tant que la vidéo n'a pas d'image décodée.
+ */
+export const BLANK_POSTER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+/** Vitesse du ralenti, la même que pour le bonhomme. */
+export const SLOW_RATE = 0.4;
+
+/** HTMLMediaElement.HAVE_CURRENT_DATA : l'image en cours est décodée. */
+const HAVE_CURRENT_DATA = 2;
+
+export type DriveResult = 'playing' | 'paused' | 'blocked' | 'interrupted';
+
+/**
+ * Lance la vidéo, ou l'arrête (`stop` : repos, pause de la séance, bouton Pause). Arrêtée mais sans image encore
+ * décodée (Android ne précharge pas) : lancée un instant pour obtenir sa première image, puis arrêtée. `blocked` :
+ * lecture automatique refusée par l'appareil (le bonhomme reprend la place) ; `interrupted` : une autre consigne est
+ * arrivée entre-temps (`current` faux) ou la lecture a été coupée, rien à faire.
+ */
+export async function driveVideo(
+  video: VideoLike,
+  { stop, slow = false, current = () => true }: { stop: boolean; slow?: boolean; current?: () => boolean },
+): Promise<DriveResult> {
+  video.muted = true; // lecture automatique permise seulement sans le son
+  video.playbackRate = slow ? SLOW_RATE : 1;
+  if (stop && video.readyState >= HAVE_CURRENT_DATA) {
+    video.pause();
+    return 'paused';
+  }
+  try {
+    await video.play();
+  } catch (err) {
+    return (err as Error | null)?.name === 'NotAllowedError' && current() ? 'blocked' : 'interrupted';
+  }
+  if (!current()) return 'interrupted';
+  if (!stop) return 'playing';
+  video.pause();
+  return 'paused';
+}
+
+/**
+ * Rend tout de suite le décodeur (vidéo quittée) : certaines télés n'en ont qu'un, et la vidéo suivante doit pouvoir
+ * le prendre sans attendre que le navigateur s'en aperçoive.
+ */
+export function releaseVideo(video: VideoLike): void {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
 }

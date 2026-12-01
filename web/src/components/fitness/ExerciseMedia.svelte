@@ -1,13 +1,15 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { BLANK_POSTER, driveVideo, releaseVideo } from '../../lib/exercise-videos.ts';
   import ExerciseAnimation from './ExerciseAnimation.svelte';
 
   // Illustration d'un exercice : la vidéo de la maison si elle existe (en boucle, muette, à la place du bonhomme),
   // sinon l'animation en fil de fer. Séance guidée (sans `controls`) : ni boutons ni ralenti, `still` (repos :
   // exercice à venir) laisse la vidéo sur sa première image et `paused` suit la pause de la séance. Page d'un
   // exercice (`controls`) : Pause/Lecture et Ralenti, comme pour le bonhomme ; à l'arrêt d'office si le système
-  // demande moins d'animations ; `height` y est une hauteur au plus, la vidéo garde ses proportions. Vidéo illisible :
-  // `onfail`, et le bonhomme revient.
+  // demande moins d'animations ; `height` y est une hauteur au plus, la vidéo garde ses proportions. Vidéo illisible
+  // ou lecture automatique refusée : le bonhomme, pour cette fois (la vidéo est retentée à l'étape suivante), et une
+  // ligne dans la console (visible dans le journal de la télé, `adb logcat`). Vidéo quittée : décodeur rendu aussitôt.
   type Props = {
     id: string;
     video: string | null;
@@ -16,9 +18,8 @@
     controls?: boolean;
     height: number;
     label?: string;
-    onfail?: (id: string) => void;
   };
-  let { id, video, still = false, paused = false, controls = false, height, label, onfail }: Props = $props();
+  let { id, video, still = false, paused = false, controls = false, height, label }: Props = $props();
 
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let element = $state<HTMLVideoElement | null>(null);
@@ -28,15 +29,27 @@
 
   $effect(() => {
     if (!element) return;
-    element.muted = true; // lecture automatique permise seulement sans le son
-    element.playbackRate = slow ? 0.4 : 1;
-    if (still || paused || !playing) element.pause();
-    else element.play().catch(() => {}); // lecture refusée : la vidéo reste sur son image, pas de bonhomme pour autant
+    let live = true;
+    void driveVideo(element, { stop: still || paused || !playing, slow, current: () => live }).then((result) => {
+      if (result !== 'blocked' || !live) return;
+      console.warn(`[HomeHub] vidéo ${id} : lecture automatique refusée par l'appareil`);
+      broken = true;
+    });
+    return () => {
+      live = false;
+    };
+  });
+
+  $effect(() => {
+    const el = element;
+    if (!el) return;
+    return () => releaseVideo(el);
   });
 
   function failed() {
+    const error = element?.error;
+    console.warn(`[HomeHub] vidéo ${id} : illisible (code ${error?.code ?? '?'}${error?.message ? `, ${error.message}` : ''})`);
     broken = true;
-    onfail?.(id);
   }
 </script>
 
@@ -46,6 +59,7 @@
       bind:this={element}
       class="video"
       src={video}
+      poster={BLANK_POSTER}
       muted
       loop
       playsinline

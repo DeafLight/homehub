@@ -1,9 +1,11 @@
 // Tests du chargement des vidéos d'exercices. Séance guidée : ordre des étapes sans doublon, seules les vidéos
 // disponibles et utiles chargées, l'échec d'une vidéo ou de la liste rend le bonhomme, libération en fin de séance.
-// Page d'un exercice : une vidéo à la fois, liste lue une fois, réponse en retard jetée, échec et libération.
+// Page d'un exercice : une vidéo à la fois, liste lue une fois, réponse en retard jetée, libération. Conduite de la
+// balise : lecture, arrêt sur la première image (lancée un instant si rien n'est décodé), lecture automatique
+// refusée, consigne dépassée, décodeur rendu.
 import { describe, expect, it } from 'vitest';
 import { workoutSteps } from '../../../shared/fitness-workout.ts';
-import { createVideoLibrary, createVideoViewer, type VideoSource, videoOrder } from './exercise-videos.ts';
+import { createVideoLibrary, createVideoViewer, driveVideo, releaseVideo, SLOW_RATE, type VideoLike, type VideoSource, videoOrder } from './exercise-videos.ts';
 
 const PLAN = {
   session: 1 as const,
@@ -45,20 +47,14 @@ describe('Vidéos de la séance guidée', () => {
     expect(asked).toHaveLength(2); // déjà prête : pas rechargée
   });
 
-  it('une vidéo qui ne charge pas, ou ne se lit pas, laisse le bonhomme', async () => {
-    const blobs = fakeBlobs();
+  it('une vidéo qui ne charge pas laisse le bonhomme, les autres arrivent', async () => {
     const source: VideoSource = {
       ids: async () => ['squats', 'planche'],
       file: async (id) => (id === 'squats' ? Promise.reject(new Error('HTTP 500')) : new Blob([id])),
     };
-    const library = createVideoLibrary(source, () => {}, blobs);
+    const library = createVideoLibrary(source, () => {}, fakeBlobs());
     await library.prepare(['squats', 'planche']);
-    expect(library.url('squats')).toBeNull();
-    library.fail('planche');
-    expect(library.url('planche')).toBeNull();
-    expect(blobs.revoked).toEqual(['blob:1']);
-    await library.prepare(['planche']);
-    expect(library.url('planche')).toBeNull(); // illisible : pas réessayée
+    expect([library.url('squats'), library.url('planche')]).toEqual([null, 'blob:1']);
   });
 
   it('liste refusée : aucune vidéo, pas d’erreur ; fin de séance : adresses libérées', async () => {
@@ -115,18 +111,62 @@ describe('Vidéo de la page d’un exercice', () => {
     expect(blobs.revoked).toEqual([]); // la vidéo affichée reste
   });
 
-  it('vidéo illisible : oubliée ; liste refusée : relue à l’ouverture suivante', async () => {
-    const blobs = fakeBlobs();
-    const viewer = createVideoViewer({ ids: async () => ['squats'], file: async (id) => new Blob([id]) }, blobs);
-    expect(await viewer.show('squats')).toBe('blob:1');
-    viewer.fail('squats');
-    expect(blobs.revoked).toEqual(['blob:1']);
-    expect(await viewer.show('squats')).toBeNull();
-
+  it('liste refusée : relue à l’ouverture suivante', async () => {
     let refuse = true;
     const retry = createVideoViewer({ ids: async () => (refuse ? Promise.reject(new Error('403')) : ['squats']), file: async (id) => new Blob([id]) }, fakeBlobs());
     expect(await retry.show('squats')).toBeNull();
     refuse = false;
     expect(await retry.show('squats')).toBe('blob:1');
+  });
+});
+
+describe('Conduite de la balise vidéo', () => {
+  function fakeVideo({ readyState = 0, refuse = null as string | null } = {}) {
+    const log: string[] = [];
+    const video: VideoLike & { log: string[] } = {
+      log,
+      readyState,
+      muted: false,
+      playbackRate: 1,
+      play: async () => {
+        log.push('play');
+        if (refuse) throw Object.assign(new Error(refuse), { name: refuse });
+        video.readyState = 4;
+      },
+      pause: () => void log.push('pause'),
+      removeAttribute: (name) => void log.push(`sans ${name}`),
+      load: () => void log.push('load'),
+    };
+    return video;
+  }
+
+  it('lecture : muette, à la bonne vitesse', async () => {
+    const video = fakeVideo();
+    expect(await driveVideo(video, { stop: false, slow: true })).toBe('playing');
+    expect([video.muted, video.playbackRate, video.log]).toEqual([true, SLOW_RATE, ['play']]);
+  });
+
+  it('arrêt (repos, pause) : sur sa première image, lancée un instant si rien n’est encore décodé', async () => {
+    const empty = fakeVideo();
+    expect(await driveVideo(empty, { stop: true })).toBe('paused');
+    expect(empty.log).toEqual(['play', 'pause']);
+    const ready = fakeVideo({ readyState: 2 });
+    expect(await driveVideo(ready, { stop: true })).toBe('paused');
+    expect(ready.log).toEqual(['pause']);
+  });
+
+  it('lecture automatique refusée : le bonhomme ; lecture coupée ou consigne dépassée : rien', async () => {
+    expect(await driveVideo(fakeVideo({ refuse: 'NotAllowedError' }), { stop: false })).toBe('blocked');
+    expect(await driveVideo(fakeVideo({ refuse: 'AbortError' }), { stop: false })).toBe('interrupted');
+    expect(await driveVideo(fakeVideo({ refuse: 'NotAllowedError' }), { stop: false, current: () => false })).toBe('interrupted');
+    const late = fakeVideo();
+    expect(await driveVideo(late, { stop: true, current: () => false })).toBe('interrupted');
+    expect(late.log).toEqual(['play']); // pas d'arrêt : une autre consigne l'a relancée entre-temps
+  });
+
+  it('vidéo quittée : décodeur rendu tout de suite', () => {
+    const video = fakeVideo({ readyState: 4 });
+    releaseVideo(video);
+    expect(video.log).toEqual(['pause', 'sans src', 'load']);
   });
 });

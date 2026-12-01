@@ -154,14 +154,14 @@
         </div>
       </div>
       <div class="animation">
-        {#key `${timer.index}-${step.exercise.id}`}
+        <!-- Clé : l'exercice seul. Du repos à l'effort du même exercice, la même vidéo continue (première image déjà là, décodeur gardé). -->
+        {#key step.exercise.id}
           <ExerciseMedia
             id={step.exercise.id}
             video={videoOf(step.exercise.id)}
             still={step.kind === 'rest' || step.kind === 'break'}
             paused={timer.paused}
             height={animationHeight}
-            onfail={videos.fail}
           />
         {/key}
       </div>

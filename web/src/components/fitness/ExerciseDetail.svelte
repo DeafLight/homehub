@@ -45,7 +45,7 @@
 
   {#key exercise.id}
     <div class="animation">
-      <ExerciseMedia id={exercise.id} {video} controls height={300} label={`Démonstration : ${exercise.name}`} onfail={videos?.fail} />
+      <ExerciseMedia id={exercise.id} {video} controls height={300} label={`Démonstration : ${exercise.name}`} />
     </div>
   {/key}
 
