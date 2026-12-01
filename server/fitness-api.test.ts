@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +10,7 @@ import { createConfigStore } from './config-store.ts';
 import { createFitnessApi } from './fitness-api.ts';
 import { createHousehold } from './household.ts';
 import { createDeviceStore } from './sources/devices.ts';
+import { createExerciseVideos } from './sources/exercise-videos.ts';
 import { createFitnessStore } from './sources/fitness.ts';
 import { connectedFrom, NOW } from './testing.ts';
 
@@ -36,7 +37,10 @@ async function setup(actor: string | null = 'alex', initial?: unknown) {
   const path = join(dir, 'fitness.json');
   if (initial) writeFileSync(path, JSON.stringify(initial));
   const fitness = createFitnessStore({ path, clock });
-  const api = createFitnessApi({ fitness, household: createHousehold(config), access });
+  const videosDir = join(dir, 'sport-videos');
+  mkdirSync(videosDir);
+  writeFileSync(join(videosDir, 'squats.mp4'), 'vidéo');
+  const api = createFitnessApi({ fitness, household: createHousehold(config), access, videos: createExerciseVideos({ dir: videosDir }) });
   const call = async <T = FitnessState>(method: string, url: string, body?: unknown, auth: string | null = alex, from = '192.168.1.20') => {
     const res = await api.request(
       url,
@@ -50,7 +54,10 @@ async function setup(actor: string | null = 'alex', initial?: unknown) {
     return { status: res.status, json: (await res.json()) as T & { error?: string } };
   };
   const later = (days: number) => (now = new Date(now.getTime() + days * 86_400_000));
-  return { call, sam, later, path, clock };
+  /** Lecture brute (vidéos). */
+  const raw = (url: string, auth: string | null = alex, from = '192.168.1.20') =>
+    api.request(url, { headers: auth ? { Authorization: `Bearer ${auth}` } : {} }, connectedFrom(from));
+  return { call, raw, sam, later, path, clock };
 }
 
 describe('API du programme de renforcement', () => {
@@ -177,5 +184,27 @@ describe('API du programme de renforcement', () => {
     expect(s).toMatchObject({ session: 1, rpe: 4, stopped: true, note: null });
     expect(s.exercises).toHaveLength(6);
     expect((await call('POST', '/fitness/tablet/sessions', { session: 1, rpe: 9 }, null, TABLET)).status).toBe(400);
+  });
+});
+
+describe('Vidéos des exercices', () => {
+  it('liste et fichiers : le téléphone de la personne, ou la tablette avec elle reconnue', async () => {
+    const { call, raw, sam } = await setup();
+    expect((await call('GET', '/fitness/videos')).json).toEqual({ ids: ['squats'] });
+    expect((await call('GET', '/fitness/videos', undefined, null, TABLET)).json).toEqual({ ids: ['squats'] });
+    const video = await raw('/fitness/videos/squats');
+    expect([video.status, video.headers.get('content-type'), await video.text()]).toEqual([200, 'video/mp4', 'vidéo']);
+    expect(video.headers.get('cache-control')).toMatch(/^private/);
+    expect((await raw('/fitness/videos/squats', null, TABLET)).status).toBe(200);
+    expect((await raw('/fitness/videos/planche')).status).toBe(404);
+    expect((await call('GET', '/fitness/videos', undefined, null)).status).toBe(403);
+    expect((await call('GET', '/fitness/videos', undefined, sam)).status).toBe(404);
+    expect((await call('GET', '/fitness/videos', undefined, 'faux', TABLET)).status).toBe(401);
+    expect((await raw('/fitness/videos/squats', sam)).status).toBe(404);
+  });
+
+  it('tablette : refusées sans personne reconnue, ou à une personne sans programme', async () => {
+    expect((await (await setup(null)).call('GET', '/fitness/videos', undefined, null, TABLET)).status).toBe(403);
+    expect((await (await setup('sam')).raw('/fitness/videos/squats', null, TABLET)).status).toBe(404);
   });
 });

@@ -1,7 +1,8 @@
 // Tests de la séance de sport sur la télé : seul le téléphone de la personne la lance et la pilote (ni la tablette, ni
 // un autre membre, ni une télé, ni un profil sans programme) ; la télé ne reçoit que la séance en cours, sans rien de
 // personnel ; pause, suivant, arrêter ; fin naturelle ; la télé efface tout à la fin et le téléphone garde la séance
-// à noter ; télé occupée, absente, ou qui n'ouvre pas la page ; interrogation longue de la télé.
+// à noter ; télé occupée, absente, ou qui n'ouvre pas la page ; interrogation longue de la télé ; vidéos d'exercices
+// lues par la télé pendant la séance seulement.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +18,7 @@ import { createRouter } from './http.ts';
 import { createScreenHub, SCREEN_OFFLINE } from './services/screens.ts';
 import { createScreenWorkouts, NO_SCREEN_WORKOUT, SCREEN_BUSY } from './services/screen-workouts.ts';
 import { createDeviceStore } from './sources/devices.ts';
+import type { ExerciseVideos } from './sources/exercise-videos.ts';
 import { createFitnessStore } from './sources/fitness.ts';
 import { createScreenStore } from './sources/screens.ts';
 import { connectedFrom, NOW } from './testing.ts';
@@ -48,7 +50,11 @@ async function setup() {
   const workouts = createScreenWorkouts({ clock, hub, waitMs: 40 });
   const fitness = createFitnessStore({ path: join(dir, 'fitness.json'), clock });
   const api = createRouter();
-  api.route('/', createFitnessScreenApi({ fitness, screens, hub, workouts, household: createHousehold(config), access }));
+  const videos: ExerciseVideos = {
+    ids: async () => ['squat'],
+    video: async (id) => (id === 'squat' ? { body: new TextEncoder().encode('vidéo'), type: 'video/mp4' } : null),
+  };
+  api.route('/', createFitnessScreenApi({ fitness, screens, hub, workouts, household: createHousehold(config), access, videos }));
 
   const phone = async (ownerId: string) => (await devices.claim(devices.createCode(ownerId).code, 'Téléphone'))!.token;
   const start = screens.startPairing({ system: null, app: null });
@@ -68,7 +74,7 @@ async function setup() {
       connectedFrom(from),
     );
     const text = await res.text();
-    return { status: res.status, text, json: (text ? JSON.parse(text) : null) as T & { error?: string } };
+    return { status: res.status, text, type: res.headers.get('content-type'), json: (text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : null) as T & { error?: string } };
   };
 
   /** Fausse appli de la télé : attend ses événements et rend compte de chacun (ok, ou l'échec donné). */
@@ -121,6 +127,25 @@ describe('Séance de sport sur la télé : droits', () => {
     expect((await call('GET', '/screen/workout', { token: alex, headers: PROTOCOL })).status).toBe(401);
     expect((await call('GET', '/screen/workout', { token: tvToken })).status).toBe(426);
     expect((await call<ScreenWorkoutState>('GET', '/screen/workout', { token: tvToken, headers: PROTOCOL })).json).toEqual({ rev: 0, workout: null });
+  });
+});
+
+describe('Séance de sport sur la télé : vidéos des exercices', () => {
+  it('lues à son jeton, pendant une séance seulement', async () => {
+    const { call, tv, screen, alex, tvToken } = await setup();
+    expect((await call('GET', '/screen/workout/videos', { token: tvToken })).json.error).toBe(NO_SCREEN_WORKOUT);
+    expect((await call('GET', '/screen/workout/videos/squat', { token: tvToken })).status).toBe(403);
+    const telly = tv();
+    await call('POST', '/fitness/screen', { token: alex, body: { screenId: screen.id, session: 1 } });
+    expect((await call('GET', '/screen/workout/videos', { token: alex })).status).toBe(401);
+    expect((await call('GET', '/screen/workout/videos', { from: TABLET })).status).toBe(401);
+    expect((await call<{ ids: string[] }>('GET', '/screen/workout/videos', { token: tvToken })).json).toEqual({ ids: ['squat'] });
+    const video = await call('GET', '/screen/workout/videos/squat', { token: tvToken });
+    expect([video.status, video.type, video.text]).toEqual([200, 'video/mp4', 'vidéo']);
+    expect((await call('GET', '/screen/workout/videos/planche', { token: tvToken })).status).toBe(404);
+    await call('DELETE', '/fitness/screen', { token: alex });
+    expect((await call('GET', '/screen/workout/videos/squat', { token: tvToken })).status).toBe(403);
+    telly.stop();
   });
 });
 

@@ -218,6 +218,10 @@ export type Api = {
   /** Séance du jour de la personne reconnue devant la tablette (la lire prolonge aussi sa session). */
   tabletWorkout(): Promise<TabletSession>;
   finishTabletWorkout(report: TabletSessionReport): Promise<TabletSession>;
+  /** Exercices qui ont une vidéo (téléphone de la personne, ou tablette avec la personne reconnue). */
+  exerciseVideos(): Promise<{ ids: string[] }>;
+  /** Vidéo d'un exercice, à lire depuis une adresse blob: (la balise video n'envoie pas les en-têtes d'accès). */
+  exerciseVideo(id: string): Promise<Blob>;
   /** Télés où lancer sa séance (téléphone de la personne). */
   workoutScreens(): Promise<WorkoutScreen[]>;
   /** Sa séance sur la télé (en cours, ou finie et pas encore notée), ou null. */
@@ -533,6 +537,8 @@ export function createApi(
     saveFitnessSettings: (settings) => send('PUT', '/fitness/settings', settings),
     tabletWorkout: () => request('/fitness/tablet'),
     finishTabletWorkout: (report) => send('POST', '/fitness/tablet/sessions', report),
+    exerciseVideos: () => request('/fitness/videos'),
+    exerciseVideo: (id) => request(`/fitness/videos/${encodeURIComponent(id)}`, undefined, 'blob'),
     workoutScreens: () => request('/fitness/screens'),
     screenWorkout: () => request('/fitness/screen'),
     startScreenWorkout: (screenId, session) => send('POST', '/fitness/screen', { screenId, session }),

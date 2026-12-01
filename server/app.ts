@@ -47,6 +47,7 @@ import type { ScreenStore } from './sources/screens.ts';
 import type { DriveReader } from './sources/drive-page.ts';
 import type { DriveStore } from './sources/drive.ts';
 import type { ActorSessions, FaceStore } from './sources/faces.ts';
+import type { ExerciseVideos } from './sources/exercise-videos.ts';
 import type { FitnessStore } from './sources/fitness.ts';
 import type { GtfsSource } from './sources/gtfs.ts';
 import type { HolidaySettingsStore } from './sources/holiday-settings.ts';
@@ -133,6 +134,8 @@ export type AppDeps = {
   plans: RoutinePlanStore;
   stock: StockStore;
   fitness: FitnessStore;
+  /** Vidéos d'exercices de la séance guidée (dossier hors dépôt) ; absent : aucune. */
+  exerciseVideos?: ExerciseVideos;
   recipes: RecipeStore;
   /** Notes de la famille sur les recettes. */
   recipeNotes: RecipeNoteStore;
@@ -335,9 +338,9 @@ export function createApp(deps: AppDeps): Hono {
   // Parler en direct à la télé (fonction 9) : la voix du téléphone relayée par HomeHub.
   api.route('/', createScreenTalkApi({ screens: deps.screens, talk: createScreenTalk({ clock, hub: screenHub, rules: () => config.current().camera }), household, access }));
   api.route('/', createFacesApi({ household, faces: deps.faces, recognition, sessions, pins, access }));
-  api.route('/', createFitnessApi({ fitness: deps.fitness, household, access }));
+  api.route('/', createFitnessApi({ fitness: deps.fitness, household, access, videos: deps.exerciseVideos }));
   const screenWorkouts = createScreenWorkouts({ clock, hub: screenHub });
-  api.route('/', createFitnessScreenApi({ fitness: deps.fitness, screens: deps.screens, hub: screenHub, workouts: screenWorkouts, household, access }));
+  api.route('/', createFitnessScreenApi({ fitness: deps.fitness, screens: deps.screens, hub: screenHub, workouts: screenWorkouts, household, access, videos: deps.exerciseVideos }));
   const schoolLife = deps.schoolLife ?? createSchoolLifeService({ household, school: { coursesFor: async () => null }, logger: console });
   api.route('/', createSchoolLifeApi({ schoolLife, access }));
   const shareInbox = createShareInbox();

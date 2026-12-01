@@ -2,17 +2,20 @@
 // lui seul (access.ownPhone : ni la tablette, ni un parent pour un autre, ni une télé), choisit une télé, lance sa
 // séance, la pilote (pause, suivant, arrêter) et l'abandonne une fois notée ; la note passe par POST
 // /api/fitness/sessions, comme une séance faite sans la télé. La télé, à son jeton, lit la séance en cours par
-// interrogation longue : rythme, exercices, étape, temps restant, rien de personnel (shared/screen-workout.ts).
+// interrogation longue : rythme, exercices, étape, temps restant, rien de personnel (shared/screen-workout.ts). Pendant
+// cette séance, et seulement pendant, elle lit aussi les vidéos d'exercices (sources/exercise-videos.ts).
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { SCREEN_PROTOCOL, SCREEN_PROTOCOL_HEADER } from '../shared/screen.ts';
 import { SCREEN_WORKOUT_COMMANDS, screenPlanOf, type WorkoutScreen } from '../shared/screen-workout.ts';
 import type { Access } from './access.ts';
+import { videoReply } from './fitness-api.ts';
 import type { Household } from './household.ts';
 import { createRouter, fail, readBody } from './http.ts';
 import { OUTDATED_APP } from './screen-api.ts';
 import type { ScreenHub } from './services/screens.ts';
-import type { ScreenWorkouts } from './services/screen-workouts.ts';
+import { NO_SCREEN_WORKOUT, type ScreenWorkouts } from './services/screen-workouts.ts';
+import { type ExerciseVideos, NO_VIDEOS } from './sources/exercise-videos.ts';
 import type { FitnessStore } from './sources/fitness.ts';
 import type { ScreenStore } from './sources/screens.ts';
 
@@ -28,6 +31,7 @@ export function createFitnessScreenApi({
   workouts,
   household,
   access,
+  videos = NO_VIDEOS,
 }: {
   fitness: FitnessStore;
   screens: ScreenStore;
@@ -35,6 +39,7 @@ export function createFitnessScreenApi({
   workouts: ScreenWorkouts;
   household: Household;
   access: Access;
+  videos?: ExerciseVideos;
 }) {
   const api = createRouter();
 
@@ -82,6 +87,22 @@ export function createFitnessScreenApi({
     if (after !== null && !(Number.isInteger(after) && after >= 0)) return fail(400, 'Paramètre after : entier positif');
     c.header('Cache-Control', 'no-store');
     return c.json(await workouts.waitScreen(screen.id, after, c.req.raw.signal));
+  });
+
+  /** La télé qui appelle, si une séance y défile. */
+  async function screenInWorkout(c: Context) {
+    const screen = await access.screen(c);
+    return workouts.screenState(screen.id).workout ? screen : fail(403, NO_SCREEN_WORKOUT);
+  }
+
+  api.get('/screen/workout/videos', async (c) => {
+    await screenInWorkout(c);
+    return c.json({ ids: await videos.ids() });
+  });
+
+  api.get('/screen/workout/videos/:id', async (c) => {
+    await screenInWorkout(c);
+    return videoReply(c, await videos.video(c.req.param('id')));
   });
 
   return api;

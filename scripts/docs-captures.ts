@@ -6,7 +6,7 @@
 //   DOCS_SERVE=1 node scripts/docs-captures.ts   le monde fictif reste ouvert (http://localhost:3190), sans captures
 // Chrome est cherché aux emplacements habituels ; sinon : CHROME=<chemin> node scripts/docs-captures.ts
 // Rien de réel : famille de test, faux ÉcoleDirecte, faux temps réel Irigo, faux MOTIS, fausse météo pluvieuse.
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -537,6 +537,23 @@ await shoot('tablette-seance-cote', `${BASE}/seance/p/alex`, TABLET, {
   after: `for (let i = 0; i < 7; i++) ${click('Passer')}`,
   settle: 18_600,
 });
+// Séance guidée avec une vidéo d'exercice : vidéo factice (balle qui rebondit sur une grille, générée par ffmpeg, rien de réel) pour
+// la marche sur place, première étape de l'échauffement ; elle passe en boucle à la place du bonhomme.
+if (!only || only.test('tablette-seance-video')) {
+  const videos = join(state, 'sport-videos');
+  mkdirSync(videos, { recursive: true });
+  const made = spawnSync('ffmpeg', [
+    '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'color=c=0x1b2230:s=960x720:d=4:r=24,drawgrid=w=120:h=120:t=1:c=0x2a3446',
+    '-f', 'lavfi', '-i', "color=c=0x5b8def:s=200x200:d=4:r=24,format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='if(lt(hypot(X-100,Y-100),100),255,0)'",
+    '-filter_complex', "[0][1]overlay=x='380+260*sin(2*PI*t/4)':y='260+140*abs(sin(2*PI*t/2))':shortest=1",
+    '-t', '4', '-c:v', 'libvpx-vp9', '-b:v', '300k', '-pix_fmt', 'yuv420p', join(videos, 'marche-sur-place.webm'),
+  ]);
+  if (made.status === 0) {
+    await shoot('tablette-seance-video', `${BASE}/seance/p/alex`, TABLET, { init: asAlexAtTablet, settle: 4000 });
+  } else console.warn(`tablette-seance-video : vidéo factice non générée (ffmpeg absent ?) ${made.stderr ?? ''}`);
+  rmSync(videos, { recursive: true, force: true }); // les autres captures gardent le bonhomme
+}
 // Dates de péremption : le filtre « À consommer » (tablette, téléphone d'Alex) et le réglage des seuils et des durées.
 const stockFilter = (label: string) => `[...document.querySelectorAll('.filters button')].find((b) => b.textContent.startsWith('${label}'))?.click()`;
 await shoot('tablette-stock-a-consommer', `${BASE}/stock`, TABLET, { after: stockFilter('À consommer') });

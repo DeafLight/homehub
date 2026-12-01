@@ -23,6 +23,7 @@ import { createScreenAppStore } from './sources/screen-apps.ts';
 import { createScreenReminderStore } from './sources/screen-reminders.ts';
 import { createBedtimeStore } from './sources/bedtime.ts';
 import { createScreenStore } from './sources/screens.ts';
+import { createExerciseVideos } from './sources/exercise-videos.ts';
 import { createFitnessStore } from './sources/fitness.ts';
 import { createActorSessions, createFaceStore } from './sources/faces.ts';
 import { createRoutinePlanStore } from './sources/routine-plans.ts';
@@ -128,6 +129,8 @@ const timers = createTimerStore({ clock, path: join(stateDir, 'timers.json') });
 const stock = createStockStore({ path: join(stateDir, 'stock.json'), clock });
 const fitness = createFitnessStore({ path: join(stateDir, 'fitness.json'), clock });
 await fitness.load();
+/** Vidéos d'exercices de la séance guidée, une par id du catalogue (README, « Vidéos des exercices »). */
+const exerciseVideos = createExerciseVideos({ dir: process.env.HOMEHUB_SPORT_VIDEOS?.trim() || join(stateDir, 'sport-videos') });
 // Open Food Facts demande un User-Agent qui dit qui appelle : le nom et l'adresse du projet, rien de la famille.
 const productBase = createOpenFoodFactsClient({ userAgent: `HomeHub/${version} (https://github.com/DeafLight/homehub)` });
 // Carnet de recettes ; les pages partagées sont lues avec le même User-Agent honnête (rien de la famille).
@@ -237,7 +240,7 @@ createRainAlert({
   clock,
   logger: console,
 }).start();
-const app = createApp({ screenHub, voice, config, service, schoolLife, nas, lists, notes, devices, screens, screenApps, screenAlerts, screenReminders, bedtime, pins, faces, sessions, timers, plans, stock, fitness, recipes, recipeNotes, menus, drive, driveReader, recipeImporter, productBase, transitSettings, gtfs, holidaySettings, searchAddress, locateAddress, motis, tomtom, vehicles, push, kioskKey, turnSecret: process.env.HOMEHUB_TURN_SECRET?.trim() || undefined, clock, version, staticRoot, mapTiles });
+const app = createApp({ screenHub, voice, config, service, schoolLife, nas, lists, notes, devices, screens, screenApps, screenAlerts, screenReminders, bedtime, pins, faces, sessions, timers, plans, stock, fitness, exerciseVideos, recipes, recipeNotes, menus, drive, driveReader, recipeImporter, productBase, transitSettings, gtfs, holidaySettings, searchAddress, locateAddress, motis, tomtom, vehicles, push, kioskKey, turnSecret: process.env.HOMEHUB_TURN_SECRET?.trim() || undefined, clock, version, staticRoot, mapTiles });
 
 const server = serve({ fetch: app.fetch, port }, (info) => {
   console.log(

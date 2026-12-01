@@ -734,6 +734,13 @@ Captures, diagrammes d'architecture et design : [docs/](docs/README.md).
   séance, la tablette reste sur le profil : ni fin de la session de la personne reconnue (`faces.sessionMinutes`,
   prolongée en continu), ni retour à l'accueil (`ui.idleTimeoutSeconds`), ni veille (`ui.screensaverMinutes`), même
   loin de la caméra ; en sortant, tout reprend, délais repartis de zéro.
+- **Vidéos des exercices** (séance guidée sur la tablette et sur la télé) : si la maison a déposé une vidéo pour
+  l'exercice en cours (voir [Vidéos des exercices](#vidéos-des-exercices)), elle passe **en boucle, muette, sans
+  contrôles**, à la place du bonhomme en fil de fer, pendant tout l'exercice (au repos, l'exercice suivant reste sur
+  sa première image ; la pause de la séance la met en pause). C'est l'exercice réellement affiché qui compte,
+  remplaçants compris (doux, sans sauts, élastique). Sans vidéo, ou si elle ne se charge pas ou ne se lit pas : le
+  bonhomme. Les vidéos se chargent au début de la séance, dans l'ordre des étapes ; seul l'appareil de la séance les
+  lit (téléphone de la personne, tablette avec elle reconnue, télé pendant sa séance).
 - **Minuteurs** (tablette) : bouton minuteur sur l'accueil et dans le rail. La durée se choisit sur une roue (glisser
   le doigt autour du cadran : un tour, une heure, autant de tours qu'on veut jusqu'à 24 h ; − 1, + 1, + 5, + 1 h ;
   raccourcis jusqu'à 2 h qui font tourner la roue) qui montre l'heure de
@@ -1036,9 +1043,42 @@ rainAlert:           # facultatif : alerte pluie sur la télé (appli HomeHub TV
 | `HOMEHUB_TURN_SECRET` | — | Secret partagé avec le relais TURN de la caméra en direct (coturn, `static-auth-secret`) ; sans lui, `camera.turn` est ignoré |
 | `HOMEHUB_MEDIA_PORT` | — | Port des médias : ne sert que les messages vocaux des appareils Cast (`GET /api/cast/clips/…`) et la sonnerie du minuteur (`GET /api/cast/ringtone.wav`), pour les rendre joignables du réseau local quand l'application est derrière un proxy ; `cast.mediaUrl` pointe dessus |
 | `HOMEHUB_MOTIS_URL` | — | Adresse de MOTIS (ex. `http://motis:8080`), l'emporte sur `transit.motis.url` ; sans elle, trajets à lignes directes et pas de carte « Prochain trajet » |
+| `HOMEHUB_SPORT_VIDEOS` | `sport-videos` dans le dossier d'état | Vidéos des exercices de la séance guidée, une par id du catalogue (voir « Vidéos des exercices ») ; sans dossier, les bonhommes |
 | `HOMEHUB_MAP_TILES` | `angers.pmtiles` dans le dossier d'état | Fond de la carte en route : extrait PMTiles d'Angers (voir « Fond de carte ») ; sans fichier, fond uni |
 | `HOMEHUB_TOMTOM_KEY` | — | Clé de l'API TomTom Routing (compte gratuit sur developer.tomtom.com) : durée en voiture avec le trafic pour les parents (« Prochain trajet ») ; sans elle, durée sans trafic de MOTIS |
 | `HOMEHUB_NAS_STATUS` | `nas-status.json` à côté de la configuration | Relevé du NAS lu par la page NAS (écrit par `scripts/nas-status.sh` de nas-config) |
+
+### Vidéos des exercices
+
+Pour montrer ses propres vidéos pendant la séance guidée à la place des bonhommes : un fichier par exercice dans le
+dossier `sport-videos` du dossier d'état (`/state/sport-videos` dans l'image Docker ; autre dossier :
+`HOMEHUB_SPORT_VIDEOS`), **nommé d'après l'id de l'exercice** ci-dessous, par exemple `squats.mp4` ou
+`planche.webm`. Pas dans le dépôt : ce sont les vidéos de la maison. Le dossier est relu à chaque séance : une vidéo
+déposée ou retirée compte tout de suite, sans redémarrage.
+
+- **Format** : MP4 (H.264) ou WebM (VP9), lus par Chrome sur Android, Fully Kiosk et la WebView de l'appli télé ;
+  les deux pour un même exercice : le MP4 l'emporte. Extension en minuscules ou majuscules, nom exactement l'id.
+- **Contenu** : quelques secondes qui bouclent proprement (un ou deux mouvements), sans son (la vidéo est muette),
+  cadrage paysage (4/3 ou 16/9), 720p suffisent. **30 Mo au plus** par fichier (au-delà, ignoré) ; viser 1 à 5 Mo :
+  chaque vidéo de la séance est chargée entière au début.
+- Un nom qui n'est pas un id du catalogue, un autre format ou un fichier vide sont ignorés : l'exercice garde son
+  bonhomme.
+
+Ids attendus (`shared/fitness-catalogue.ts`, 62 exercices ; l'échauffement utilise `marche-sur-place`,
+`genoux-hauts-marche`, `pas-chasses`, `squat-chaise` et `fentes-arriere`) :
+
+| Famille | Ids |
+|---|---|
+| Cardio | `jumping-jacks`, `half-burpees`, `burpees`, `genoux-hauts-marche`, `genoux-hauts`, `mountain-climbers`, `pas-chasses`, `patineurs`, `patineurs-sautes`, `marche-sur-place`, `jacks-sans-saut`, `burpees-sans-saut` |
+| Jambes | `squat-chaise`, `squats`, `squats-sautes`, `chaise-mur`, `squats-sumo`, `squats-sumo-sautes`, `montees-marche`, `montees-genou`, `fentes-bulgares`, `squats-lents`, `squats-sumo-lents` |
+| Poussée | `pompes-mur`, `pompes-inclinees`, `pompes`, `pompes-inclinees-larges`, `pompes-genoux`, `pompes-larges`, `dips-genoux`, `pompes-piquees`, `dips-jambes-tendues` |
+| Fessiers, une jambe | `pont-fessier`, `pont-une-jambe`, `pont-une-jambe-sureleve`, `fentes-arriere`, `fentes-alternees`, `fentes-sautees`, `pont-pause`, `pont-marche`, `squat-une-jambe` |
+| Dos | `superman`, `superman-w`, `superman-ytw`, `anges-inverses`, `anges-bras-tendus`, `planche-inversee`, `tirage-serviette`, `superman-nageur`, `tirage-table`, `rowing-elastique`, `rowing-elastique-pause`, `rowing-elastique-un-bras` |
+| Gainage | `planche-genoux`, `planche`, `planche-touches`, `bird-dog`, `dead-bug`, `hollow-hold`, `gainage-lateral-genoux`, `gainage-lateral`, `gainage-lateral-rotation` |
+
+Routes (mêmes droits que la séance) : `GET /api/fitness/videos` (ids disponibles) et `GET /api/fitness/videos/:id`
+(téléphone de la personne, ou tablette avec elle reconnue) ; `GET /api/screen/workout/videos[/:id]` (télé, à son
+jeton, pendant une séance seulement).
 
 ### Appareils Cast (Google Home, télé)
 
@@ -1160,6 +1200,7 @@ server/
   sources/screen-apps.ts   applis du lanceur de chaque télé, avec leurs bannières (screen-apps.json)
   sources/stock.ts         stock (stock.json) : produits et leurs versions, mouvements annulables, contenants, produits sans code-barres
   sources/fitness.ts       programmes de sport (fitness.json), réservés au téléphone de la personne
+  sources/exercise-videos.ts  vidéos des exercices de la maison (sport-videos/), une par id du catalogue
   sources/recipes.ts       carnet de recettes (recipes.json, photos dans recipes/), doublons par adresse
   sources/recipe-notes.ts  notes de la famille sur les recettes (recipe-notes.json), résolues ou ouvertes
   sources/web-page.ts      lecture d'une page web sûre : adresses publiques seulement, redirections revérifiées, taille et délai bornés

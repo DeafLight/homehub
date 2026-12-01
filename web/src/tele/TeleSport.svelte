@@ -4,8 +4,9 @@
   import { type WorkoutStep, workoutSteps } from '../../../shared/fitness-workout.ts';
   import { SCREEN_PROTOCOL, SCREEN_PROTOCOL_HEADER } from '../../../shared/screen.ts';
   import type { ScreenWorkoutLive, ScreenWorkoutPlan, ScreenWorkoutState } from '../../../shared/screen-workout.ts';
-  import ExerciseAnimation from '../components/fitness/ExerciseAnimation.svelte';
+  import ExerciseMedia from '../components/fitness/ExerciseMedia.svelte';
   import { cue, unlockAudio } from '../lib/beep.ts';
+  import { createVideoLibrary, videoOrder } from '../lib/exercise-videos.ts';
   import { formatMinutes } from '../lib/fitness.ts';
   import { stepCue, stepLabel, timerFrom } from '../lib/tele-sport.ts';
   import { tickWorkout, type WorkoutTimer, workoutView } from '../lib/workout-timer.ts';
@@ -15,6 +16,7 @@
   // le serveur ne les envoie pas. Le téléphone pilote (pause, suivant, arrêter) ; la page suit par interrogation longue
   // et fait défiler le compte à rebours elle-même entre deux nouvelles, bips compris. Quand la séance n'existe plus
   // (finie, arrêtée), la page s'efface et demande à l'appli de se fermer (l'appli le fait aussi d'elle-même).
+  // Un exercice qui a sa vidéo (dossier de la maison, voir lib/exercise-videos.ts) la montre à la place du bonhomme.
   type Props = { token: string | null };
   let { token }: Props = $props();
 
@@ -34,6 +36,25 @@
   let rev: number | null = null;
   let alive = true;
   let closing: ReturnType<typeof setTimeout> | null = null;
+
+  /** Vidéos d'exercices, lues au jeton de la télé pendant la séance ; `videoRev` change à chaque vidéo prête. */
+  let videoRev = $state(0);
+  async function screenGet(path: string): Promise<Response> {
+    const res = await fetch(`/api/screen/workout/videos${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res;
+  }
+  const videos = createVideoLibrary(
+    {
+      ids: async () => ((await (await screenGet('')).json()) as { ids: string[] }).ids,
+      file: async (id) => (await screenGet(`/${encodeURIComponent(id)}`)).blob(),
+    },
+    () => videoRev++,
+  );
+  function videoOf(id: string): string | null {
+    void videoRev;
+    return videos.url(id);
+  }
 
   const view = $derived(timer && steps.length ? workoutView(timer, steps) : null);
   const step = $derived(view?.step);
@@ -59,6 +80,7 @@
       planKey = key;
       plan = workout.plan;
       steps = workoutSteps(workout.plan);
+      void videos.prepare(videoOrder(steps));
     }
     timer = timerFrom(workout, Date.now());
   }
@@ -100,6 +122,7 @@
 
   onDestroy(() => {
     alive = false;
+    videos.dispose();
     if (closing) clearTimeout(closing);
   });
 </script>
@@ -132,7 +155,14 @@
       </div>
       <div class="animation">
         {#key `${timer.index}-${step.exercise.id}`}
-          <ExerciseAnimation id={step.exercise.id} still={step.kind === 'rest' || step.kind === 'break'} paused={timer.paused} controls={false} height={animationHeight} />
+          <ExerciseMedia
+            id={step.exercise.id}
+            video={videoOf(step.exercise.id)}
+            still={step.kind === 'rest' || step.kind === 'break'}
+            paused={timer.paused}
+            height={animationHeight}
+            onfail={videos.fail}
+          />
         {/key}
       </div>
       {#if timer.paused}<p class="paused">En pause</p>{/if}

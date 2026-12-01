@@ -3,9 +3,10 @@
   import { FAMILY_LABELS } from '../../../shared/fitness-catalogue.ts';
   import { RPE_LABELS } from '../../../shared/fitness.ts';
   import { type TabletSession, WARMUP, type WorkoutStep, workoutSteps } from '../../../shared/fitness-workout.ts';
-  import ExerciseAnimation from '../components/fitness/ExerciseAnimation.svelte';
+  import ExerciseMedia from '../components/fitness/ExerciseMedia.svelte';
   import { cue } from '../lib/beep.ts';
   import { getAppContext } from '../lib/context.ts';
+  import { createVideoLibrary, videoOrder } from '../lib/exercise-videos.ts';
   import { formatMinutes } from '../lib/fitness.ts';
   import { type PageRoute, routePath } from '../lib/route.ts';
   import { createWakeLock } from '../lib/wake-lock.ts';
@@ -16,6 +17,7 @@
   // d'un côté puis de l'autre, bip distinct et « Change de côté » en grand à la moitié de l'effort. Rien de
   // personnel à l'écran. Pendant la séance, la personne reconnue reste retenue (ni caméra, ni retour à l'accueil, ni
   // veille : voir holdsActor) et sa session sur le serveur est prolongée ; en sortant, tout reprend, délais à zéro.
+  // Un exercice qui a sa vidéo (dossier de la maison, voir lib/exercise-videos.ts) la montre à la place du bonhomme.
   type Props = { back: PageRoute };
   let { back }: Props = $props();
 
@@ -32,6 +34,14 @@
   /** État du minuteur (voir lib/workout-timer.ts) ; « done » en attendant les étapes, d'où `phase` ci-dessous. */
   let timer = $state.raw<WorkoutTimer>(startWorkout([], 0).timer);
   let saving = $state(false);
+
+  /** Vidéos d'exercices prêtes ; `videoRev` change à chaque nouvelle, pour relire `videos.url`. */
+  let videoRev = $state(0);
+  const videos = createVideoLibrary({ ids: async () => (await api.exerciseVideos()).ids, file: (id) => api.exerciseVideo(id) }, () => videoRev++);
+  function videoOf(id: string): string | null {
+    void videoRev;
+    return videos.url(id);
+  }
 
   const view = $derived(workoutView(timer, steps));
   const step = $derived(view.step);
@@ -87,6 +97,7 @@
         plan = p;
         steps = workoutSteps(p);
         apply(startWorkout(steps, Date.now()));
+        void videos.prepare(videoOrder(steps));
       })
       .catch((err: Error) => (error = err.message));
     const ticker = setInterval(tick, TICK_MS);
@@ -99,6 +110,7 @@
 
   onDestroy(() => {
     wakeLock.release();
+    videos.dispose();
     actor.stay(); // délais repartis de zéro : la personne compte comme vue à l'instant
   });
 
@@ -146,13 +158,14 @@
       </div>
       <div class="animation">
         {#key `${index}-${step.exercise.id}`}
-          <ExerciseAnimation
+          <ExerciseMedia
             id={step.exercise.id}
+            video={videoOf(step.exercise.id)}
             still={step.kind === 'rest' || step.kind === 'break'}
             {paused}
-            controls={false}
             height={420}
-            label={`Animation : ${step.exercise.name}`}
+            label={`Démonstration : ${step.exercise.name}`}
+            onfail={videos.fail}
           />
         {/key}
       </div>

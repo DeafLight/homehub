@@ -2,14 +2,26 @@
 // les lit et les modifie, ni la tablette, ni le téléphone d'un autre membre, même parent. Le profil doit avoir
 // `fitness: true` dans homehub.yaml. Exception, la séance guidée de la tablette : la personne reconnue devant elle (et
 // elle seule, pas un parent pour un autre) lit sa séance du jour, sans rien de personnel, et note la fin de séance.
+// Vidéos d'exercices (dossier hors dépôt, voir sources/exercise-videos.ts) : mêmes appareils, la liste et les fichiers.
 import type { Context } from 'hono';
 import { tabletSessionOf } from '../shared/fitness-workout.ts';
 import { type Access, REJECTED_PHONE, WHO_ARE_YOU } from './access.ts';
 import type { Household } from './household.ts';
 import { createRouter, fail, readBody } from './http.ts';
+import { type ExerciseVideo, type ExerciseVideos, NO_VIDEOS } from './sources/exercise-videos.ts';
 import { type FitnessResult, type FitnessStore, rhythmInput, sessionInput, settingsInput, slotInput, tabletSessionInput, weekInput } from './sources/fitness.ts';
 
-export function createFitnessApi({ fitness, household, access }: { fitness: FitnessStore; household: Household; access: Access }) {
+export function createFitnessApi({
+  fitness,
+  household,
+  access,
+  videos = NO_VIDEOS,
+}: {
+  fitness: FitnessStore;
+  household: Household;
+  access: Access;
+  videos?: ExerciseVideos;
+}) {
   const api = createRouter();
 
   /** Le profil, s'il a un programme ; sinon 404. */
@@ -33,6 +45,12 @@ export function createFitnessApi({ fitness, household, access }: { fitness: Fitn
     return withProgram(who.actorId);
   }
 
+  /** Le téléphone de la personne, ou la tablette avec la personne reconnue devant elle (séance guidée). */
+  async function sportDevice(c: Context): Promise<string> {
+    const who = await access.caller(c);
+    return who.device || who.rejectedToken || !who.kiosk ? phoneOwner(c) : tabletOwner(c);
+  }
+
   const reply = (result: FitnessResult) => ('error' in result ? fail(result.status, result.error) : result.state);
 
   api.get('/fitness', async (c) => c.json(fitness.get(await phoneOwner(c))));
@@ -41,6 +59,16 @@ export function createFitnessApi({ fitness, household, access }: { fitness: Fitn
   api.get('/fitness/tablet', async (c) => {
     const id = await tabletOwner(c);
     return c.json(tabletSessionOf(id, fitness.get(id)));
+  });
+
+  api.get('/fitness/videos', async (c) => {
+    await sportDevice(c);
+    return c.json({ ids: await videos.ids() });
+  });
+
+  api.get('/fitness/videos/:id', async (c) => {
+    await sportDevice(c);
+    return videoReply(c, await videos.video(c.req.param('id')));
   });
 
   api.post('/fitness/tablet/sessions', async (c) => {
@@ -83,4 +111,12 @@ export function createFitnessApi({ fitness, household, access }: { fitness: Fitn
   });
 
   return api;
+}
+
+/** Réponse avec le fichier vidéo ; 404 sans vidéo pour cet exercice. Gardée par l'appareil, pas par un cache partagé. */
+export function videoReply(c: Context, video: ExerciseVideo | null): Response {
+  if (!video) return fail(404, 'Pas de vidéo pour cet exercice');
+  c.header('Content-Type', video.type);
+  c.header('Cache-Control', 'private, max-age=300');
+  return c.body(video.body as Uint8Array<ArrayBuffer>);
 }

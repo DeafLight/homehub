@@ -1,6 +1,6 @@
 # Écrans
 
-Captures de HomeHub 0.106.0, avec des **données fictives** : famille de test (Alex, Sam, Léa, Tom), agenda d'exemple,
+Captures de HomeHub 0.107.0, avec des **données fictives** : famille de test (Alex, Sam, Léa, Tom), agenda d'exemple,
 faux ÉcoleDirecte, faux temps réel Irigo, produits et marques inventés à la place d'Open Food Facts, recettes inventées sur un faux site de cuisine, fiches produit inventées d'une fausse enseigne de drive, calendrier
 scolaire d'exemple (zone B), horloge arrêtée le jeudi 5 novembre 2026 à 07:35 (le 11 novembre et en décembre pour les fériés et les vacances). La météo est réelle,
 celle du jour de la capture.
@@ -202,6 +202,11 @@ est présentée avec chaque requête.)
 ![Séance guidée](images/tablette-seance.png)
 
 ![Change de côté](images/tablette-seance-cote.png)
+
+Avec une vidéo déposée pour l'exercice (ici une vidéo factice pour la marche sur place, première étape de
+l'échauffement) : elle passe en boucle, muette et sans contrôles, à la place du bonhomme.
+
+![Séance guidée avec une vidéo](images/tablette-seance-video.png)
 
 ### Routines (réglages)
 
